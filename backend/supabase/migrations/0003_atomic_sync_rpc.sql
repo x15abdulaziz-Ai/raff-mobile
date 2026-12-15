@@ -36,7 +36,7 @@ begin
     rid := change->>'record_id';
     expected_revision := nullif(change->>'expected_revision', '')::bigint;
 
-    if op not in ('upsert','delete') or etype is null or rid is null then
+    if op is null or op not in ('upsert','delete') or etype is null or rid is null then
       raise exception 'INVALID_CHANGE' using errcode = '22023';
     end if;
 
