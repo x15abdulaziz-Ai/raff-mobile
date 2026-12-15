@@ -1,5 +1,5 @@
-const CACHE_NAME = 'raff-mobile-v5';
-const APP_FILES = ['./index.html', './manifest.webmanifest', './icon.svg', './opening-balances.js', './financial-statements.js'];
+const CACHE_NAME = 'raff-mobile-v6';
+const APP_FILES = ['./index.html', './manifest.webmanifest', './icon.svg', './opening-balances.js', './financial-statements.js', './raff-cloud.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)));
   self.skipWaiting();
@@ -21,3 +21,4 @@ self.addEventListener('fetch', event => {
   }
   event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });
+
