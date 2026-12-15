@@ -45,6 +45,11 @@
       const overlay = document.createElement('div'); overlay.id = 'raffCloudPanel'; overlay.className = 'raff-cloud-overlay';
       overlay.onclick = event => { if (event.target === overlay) closePanel(); };
       document.body.appendChild(overlay);
+      document.addEventListener('visibilitychange',()=>{
+        if(document.visibilityState==='visible'&&client&&session&&shop&&!pending&&!syncing){
+          loadRemote({initial:false}).catch(err=>console.error('Raff sync refresh:',err));
+        }
+      });
     }
   }
 
@@ -119,11 +124,11 @@
     const key = document.getElementById('raffCloudKey')?.value.trim() || parse(CONFIG_KEY, {}).key;
     if (!url || !key || !/^https:\/\//i.test(url)) return message('أدخل رابط HTTPS ومفتاحًا عامًا صحيحًا.', true);
     try {
-      message('جارٍ اختبار الاتصال…'); await loadSdk();
+      message('جارٍ حفظ إعداد الربط…'); await loadSdk();
       saveConfig(url, key); client = window.supabase.createClient(url, key, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
       const {data, error} = await client.auth.getSession(); if (error) throw error;
       session = data.session; setStatus(session ? '☁ جارٍ الربط' : '☁ تسجيل الدخول');
-      if (session) await activateSession(); else openPanel();
+      if (session) await activateSession(); else { message('حُفظ إعداد الاتصال على هذا الجهاز. سجّل الدخول أو أنشئ حسابًا.'); openPanel(); }
     } catch (err) { message(err.message || 'تعذر الاتصال. راجع رابط المشروع والمفتاح.', true); }
   }
   async function ensureClient() {
@@ -226,7 +231,8 @@
   }
   async function loadRemote({initial=false,brandNew=false}={}) {
     const rows = await fetchRemoteRows();
-    if (!rows.length && (brandNew || (initial && member.role === 'owner'))) {
+    if (pending && !brandNew) return;
+    if (!rows.length && brandNew) {
       baseline = new Map(); await pushLocalNow(); return;
     }
     if (!rows.length) { setStatus('☁ لا توجد بيانات بعد'); return; }
@@ -271,12 +277,18 @@
         const split=key.indexOf(':'); changes.push({op:'delete',entity_type:key.slice(0,split),record_id:key.slice(split+1),expected_revision:old.revision});
       }
       if (!changes.length) { pending=false; setStatus('☁ ' + shop.name,'ok'); return; }
-      if (changes.length > 500) throw new Error('عدد التغييرات كبير لهذه الدفعة. قسّم الاستيراد ثم حاول مرة أخرى.');
-      const {error}=await client.rpc('apply_shop_record_changes',{p_shop_id:shop.id,p_changes:changes});
-      if(error) throw error;
-      const rows=await fetchRemoteRows(); baseline=new Map(rows.map(r=>[`${r.entity_type}:${r.record_id}`,{payload:r.payload,revision:Number(r.revision),created_by:r.created_by,updated_at:r.updated_at}]));
-      pending=false; setStatus('☁ ' + shop.name,'ok');
-      if(realtime && !document.hidden) { /* the next realtime event is ours; local state already contains this save */ }
+      for(let start=0;start<changes.length;start+=300){
+        const batch=changes.slice(start,start+300);
+        const {error}=await client.rpc('apply_shop_record_changes',{p_shop_id:shop.id,p_changes:batch});
+        if(error) throw error;
+        for(const change of batch){
+          const key=`${change.entity_type}:${change.record_id}`;
+          if(change.op==='delete')baseline.delete(key);
+          else baseline.set(key,{payload:change.payload,revision:(change.expected_revision??0)+1,created_by:session.user.id});
+        }
+      }
+      if(!pending) await loadRemote({initial:false});
+      if(!pending) setStatus('☁ ' + shop.name,'ok');
     } catch(err) {
       pending=true;
       if(err.code==='40001'||String(err.message||'').includes('SYNC_CONFLICT')) {
@@ -337,3 +349,4 @@
   window.RaffCloud={init,openPanel,closePanel,connect,signIn,signUp,createShop,refreshMembership,addMember,syncNow,reloadCloud,signOut,resetConnection};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
+
