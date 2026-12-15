@@ -160,7 +160,8 @@ function printOrder(id){let o=orders.find(x=>x.id===id);if(!o)return;let esc=s=>
 function updateClock(){let node=document.querySelector('#currentDateTime');if(!node)return;let formatted=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date());node.textContent='◷ الآن · '+formatted}updateClock();setInterval(updateClock,30000);
 document.querySelector('#search').addEventListener('input',render);document.querySelector('#search').addEventListener('keydown',handleBarcodeScan);document.querySelector('#search').addEventListener('click',()=>{barcodeMode=false;document.querySelector('#search').placeholder='ابحث بالاسم أو امسح رمز الصنف...'});render();updateCartCount();updateProfile();if(!profile)editProfile();
 if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))}
-</script><script src="./financial-statements.js"></script><script src="./opening-balances.js"></script></body></html>
+</script><script src="./raff-cloud.js"></script><script src="./financial-statements.js"></script><script src="./opening-balances.js"></script></body></html>
+
 
 
 
