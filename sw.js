@@ -1,4 +1,4 @@
-const CACHE_NAME = 'raff-mobile-v1';
+const CACHE_NAME = 'raff-mobile-v4';
 const APP_FILES = ['./index.html', './manifest.webmanifest', './icon.svg', './opening-balances.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)));
