@@ -15,6 +15,7 @@
   let client = null, session = null, shop = null, member = null;
   let baseline = new Map(), syncing = false, pending = false, debounce = 0;
   let realtime = null, initializing = false;
+  let auditRows = [], auditNames = new Map(), auditOffset = 0, auditHasMore = false, auditBusy = false;
 
   const parse = (key, fallback) => {
     try { const value = JSON.parse(localStorage.getItem(key)); return value ?? fallback; }
@@ -95,6 +96,7 @@
     }
     panelShell(`<p class="hint">المحل: <b>${esc(shop.name)}</b><br>الحساب: <b dir="ltr">${esc(session.user.email)}</b> · الدور: <b>${roleLabel(member.role)}</b></p>
       <div class="raff-cloud-actions"><button class="primary" onclick="window.RaffCloud.syncNow()">مزامنة الآن</button><button class="select" onclick="window.RaffCloud.refreshMembership()">تحديث العضوية</button></div>
+      ${['owner','accountant'].includes(member.role) ? `<button class="select" style="width:100%;margin-top:9px" onclick="window.RaffCloud.showAudit()">سجل نشاط المحل</button><div id="raffAuditContainer"></div>` : ''}
       ${member.role === 'owner' ? `<hr style="border:0;border-top:1px solid #e8ece8;margin:16px 0"><b>إضافة محاسب أو موظف</b><p class="hint">يجب أن ينشئ الموظف حسابه في رفّ أولًا، ثم أدخل بريده المسجل.</p>
       <label>اسم الموظف<input id="raffMemberName" placeholder="الاسم الظاهر"></label><label>بريد حسابه<input id="raffMemberEmail" type="email" dir="ltr" placeholder="name@example.com"></label>
       <label>نوع الحساب<select id="raffMemberRole"><option value="accountant">محاسب</option><option value="cashier">كاشير</option><option value="sales_rep">مندوب</option></select></label>
@@ -345,6 +347,42 @@
     if(error){el.innerHTML=`<p class="raff-cloud-error">تعذر قراءة قائمة الحسابات.</p>`;return}
     el.innerHTML=`<div style="margin-top:15px"><b>حسابات المحل</b>${(data||[]).map(x=>`<div class="saved-order"><b>${esc(x.display_name)}</b><small>${roleLabel(x.role)} · ${x.active?'نشط':'موقوف'}</small></div>`).join('')}</div>`;
   }
+  const entityLabels={product:'منتج',customer:'عميل',supplier:'مورد',order:'طلب/فاتورة',quote:'عرض سعر',business_doc:'مستند محاسبي',production_recipe:'وصفة تصنيع',profile:'ملف المحل',tax_config:'إعداد ضريبي',warehouse:'مستودع',opening_balance:'رصيد افتتاحي',setting:'إعداد'};
+  const fieldLabels={name:'الاسم',price:'السعر',wholesalePrice:'سعر الجملة',stockQty:'الكمية',stockByWarehouse:'المخزون حسب المستودع',cat:'التصنيف',sku:'الباركود/الرمز',customer:'العميل',supplier:'المورد',total:'الإجمالي',status:'الحالة',paymentMethod:'طريقة الدفع',lines:'الأصناف',amount:'المبلغ',cashDelta:'حركة النقد',date:'التاريخ',warehouse:'المستودع',rate:'نسبة الضريبة',vatNumber:'الرقم الضريبي',phone:'الجوال',address:'العنوان',discountPct:'الخصم',qty:'الكمية',unitPrice:'سعر الوحدة',dueDate:'تاريخ الاستحقاق',active:'حالة الحساب',role:'الصلاحية'};
+  function recordLabel(type,data,id){if(!data)return id;return data.name||data.invoiceNo||data.docNo||data.party||data.customer||data.type||id}
+  function auditDetails(event){
+    const data=event.action==='delete'?event.before_data:event.after_data;
+    if(event.action==='insert')return `السجل: ${esc(recordLabel(event.entity_type,data,event.record_id))}`;
+    if(event.action==='delete')return `السجل المحذوف: ${esc(recordLabel(event.entity_type,data,event.record_id))}`;
+    const before=event.before_data||{},after=event.after_data||{},keys=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>canonical(before[k])!==canonical(after[k])&&k!=='_raffPos');
+    return keys.length?`الحقول المعدلة: ${keys.slice(0,6).map(k=>esc(fieldLabels[k]||k)).join('، ')}${keys.length>6?'…':''}`:'تم حفظ تعديل';
+  }
+  function renderAudit(){
+    const host=document.getElementById('raffAuditContainer');if(!host)return;
+    const actionLabels={insert:'إضافة',update:'تعديل',delete:'حذف'};
+    const rows=auditRows.map(e=>{
+      const date=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(e.occurred_at));
+      return `<div class="saved-order"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(actionLabels[e.action]||e.action)} ${esc(entityLabels[e.entity_type]||e.entity_type)}</b><small>${esc(date)}</small></div><small>بواسطة: ${esc(auditNames.get(e.actor_user_id)||'حساب غير معروف')}</small><small>${auditDetails(e)}</small></div>`;
+    }).join('');
+    host.innerHTML=`<div style="margin-top:10px"><b>آخر نشاطات المحل</b>${rows||'<p class="hint">لا توجد عمليات مسجلة حتى الآن.</p>'}${auditHasMore?'<button class="select" style="width:100%" onclick="window.RaffCloud.loadMoreAudit()">عرض المزيد</button>':''}</div>`;
+  }
+  async function showAudit(){
+    const host=document.getElementById('raffAuditContainer');if(host)host.innerHTML='<p class="hint">جارٍ تحميل سجل النشاط…</p>';
+    auditRows=[];auditNames.clear();auditOffset=0;auditHasMore=true;await loadMoreAudit();
+  }
+  async function loadMoreAudit(){
+    if(auditBusy||!shop||!['owner','accountant'].includes(member?.role))return;auditBusy=true;
+    try{
+      const [events,members]=await Promise.all([
+        client.from('audit_events').select('id,entity_type,record_id,action,actor_user_id,occurred_at,before_data,after_data').eq('shop_id',shop.id).order('occurred_at',{ascending:false}).range(auditOffset,auditOffset+49),
+        client.from('shop_members').select('user_id,display_name').eq('shop_id',shop.id)
+      ]);
+      if(events.error)throw events.error;if(members.error)throw members.error;
+      for(const m of members.data||[])auditNames.set(m.user_id,m.display_name);
+      const batch=events.data||[];auditRows.push(...batch);auditOffset+=batch.length;auditHasMore=batch.length===50;renderAudit();
+    }catch(err){const host=document.getElementById('raffAuditContainer');if(host)host.innerHTML=`<p class="raff-cloud-error">تعذر تحميل سجل النشاط: ${esc(err.message||'تحقق من صلاحيات قاعدة البيانات.')}</p>`}
+    finally{auditBusy=false}
+  }
   async function signOut() {
     try { if(realtime)await client.removeChannel(realtime); await client.auth.signOut(); }
     finally { session=null; shop=null; member=null; baseline.clear();pending=false;setStatus('☁ تسجيل الدخول');openPanel(); }
@@ -364,7 +402,7 @@
     } catch(err) { setStatus('☁ غير متصل'); console.error('Raff cloud init:',err); }
     finally { initializing=false; }
   }
-  window.RaffCloud={init,openPanel,closePanel,connect,signIn,signUp,resendConfirmation,createShop,refreshMembership,addMember,syncNow,reloadCloud,signOut,resetConnection};
+  window.RaffCloud={init,openPanel,closePanel,connect,signIn,signUp,resendConfirmation,createShop,refreshMembership,addMember,syncNow,reloadCloud,showAudit,loadMoreAudit,signOut,resetConnection};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 
