@@ -85,7 +85,7 @@
     }
     if (!shop) {
       const localProfile = parse('raff-profile', {});
-      panelShell(`<p class="hint">الحساب: <b dir="ltr">${esc(session.user.email)}</b>. أدخل اسم المحل لربطه بهذا الحساب. إذا كنت موظفًا، اطلب من المالك إضافتك ثم اضغط «تحديث العضوية».</p>
+      panelShell(`<p class="hint">الحساب: <b dir="ltr">${esc(session.user.email)}</b>. إذا كنت مالك محل جديدًا، أنشئ المحل من هذا الجهاز. إذا كنت موظفًا، لا تنشئ محلًا جديدًا؛ اطلب من المالك إضافتك ثم اضغط «تحديث العضوية».</p>
         <label>اسم المحل<input id="raffShopName" value="${esc(localProfile.shop || '')}" placeholder="اسم المحل"></label>
         <div class="raff-cloud-actions"><button class="primary" onclick="window.RaffCloud.createShop()">إنشاء المحل ومزامنة بيانات هذا الجهاز</button><button class="select" onclick="window.RaffCloud.refreshMembership()">تحديث العضوية</button></div>
         <div id="raffCloudMessage" class="hint"></div><button class="select" style="margin-top:10px;width:100%" onclick="window.RaffCloud.signOut()">تسجيل الخروج</button>`);
@@ -110,6 +110,11 @@
   function saveConfig(url, key) {
     localStorage.setItem(CONFIG_KEY, JSON.stringify({url: url.replace(/\/$/, ''), key}));
   }
+  function isServiceRoleKey(key) {
+    if(/^sb_secret_/i.test(key))return true;
+    try { const part=key.split('.')[1]; if(!part)return false; const payload=JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/'))); return payload.role==='service_role'; }
+    catch { return false; }
+  }
   function loadSdk() {
     if (window.supabase?.createClient) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -123,6 +128,7 @@
     const url = document.getElementById('raffCloudUrl')?.value.trim();
     const key = document.getElementById('raffCloudKey')?.value.trim() || parse(CONFIG_KEY, {}).key;
     if (!url || !key || !/^https:\/\//i.test(url)) return message('أدخل رابط HTTPS ومفتاحًا عامًا صحيحًا.', true);
+    if(isServiceRoleKey(key))return message('هذا مفتاح Service Role سري. لا تستخدمه في المتصفح. أدخل المفتاح العام publishable أو anon من إعدادات Supabase.',true);
     try {
       message('جارٍ حفظ إعداد الربط…'); await loadSdk();
       saveConfig(url, key); client = window.supabase.createClient(url, key, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
