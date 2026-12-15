@@ -4,6 +4,7 @@
   'use strict';
   const CONFIG_KEY = 'raff-cloud-config-v1';
   const STATUS_ID = 'raffCloudStatus';
+  const AUTH_REDIRECT_URL = window.location.origin + window.location.pathname;
   const APP_TABLE = 'shop_records';
   const arrays = [
     ['product', 'raff-products'], ['customer', 'raff-customers'],
@@ -80,6 +81,7 @@
         <label>البريد الإلكتروني<input id="raffAuthEmail" type="email" autocomplete="username" dir="ltr"></label>
         <label>كلمة المرور<input id="raffAuthPassword" type="password" autocomplete="current-password" dir="ltr" minlength="8"></label>
         <div class="raff-cloud-actions"><button class="primary" onclick="window.RaffCloud.signIn()">تسجيل الدخول</button><button class="select" onclick="window.RaffCloud.signUp()">إنشاء حساب</button></div>
+        <button class="select" style="margin-top:9px;width:100%" onclick="window.RaffCloud.resendConfirmation()">إعادة إرسال رسالة تأكيد البريد</button>
         <div id="raffCloudMessage" class="hint"></div><button class="select" style="margin-top:10px;width:100%" onclick="window.RaffCloud.resetConnection()">تغيير إعداد الاتصال</button>`);
       return;
     }
@@ -157,10 +159,20 @@
       const email = document.getElementById('raffAuthEmail').value.trim(), password = document.getElementById('raffAuthPassword').value;
       if (password.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن ٨ أحرف.');
       const c = await ensureClient();
-      const {data, error} = await c.auth.signUp({email,password}); if (error) throw error;
+      const {data, error} = await c.auth.signUp({email,password,options:{emailRedirectTo:AUTH_REDIRECT_URL}}); if (error) throw error;
       if (!data.session) { message('تم إنشاء الحساب. أكّد بريدك الإلكتروني ثم ارجع وسجّل الدخول.'); return; }
       session = data.session; await activateSession();
     } catch (err) { message(err.message || 'تعذر إنشاء الحساب.', true); }
+  }
+  async function resendConfirmation() {
+    try {
+      const email=document.getElementById('raffAuthEmail')?.value.trim();
+      if(!email||!email.includes('@'))throw new Error('اكتب البريد الذي سجلت به أولًا.');
+      const c=await ensureClient();
+      const {error}=await c.auth.resend({type:'signup',email,options:{emailRedirectTo:AUTH_REDIRECT_URL}});
+      if(error)throw error;
+      message('أُعيد إرسال رسالة التأكيد. افتح أحدث رسالة واضغط رابط التأكيد فيها.');
+    }catch(err){message(err.message||'تعذر إعادة إرسال رسالة التأكيد.',true)}
   }
   async function activateSession() {
     setStatus('☁ جارٍ تحميل المحل…');
@@ -352,7 +364,7 @@
     } catch(err) { setStatus('☁ غير متصل'); console.error('Raff cloud init:',err); }
     finally { initializing=false; }
   }
-  window.RaffCloud={init,openPanel,closePanel,connect,signIn,signUp,createShop,refreshMembership,addMember,syncNow,reloadCloud,signOut,resetConnection};
+  window.RaffCloud={init,openPanel,closePanel,connect,signIn,signUp,resendConfirmation,createShop,refreshMembership,addMember,syncNow,reloadCloud,signOut,resetConnection};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 
