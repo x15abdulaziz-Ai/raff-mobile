@@ -1,0 +1,21 @@
+{
+  "id": "./index.html",
+  "name": "رفّ | كتالوج وإدارة المحل",
+  "short_name": "رفّ",
+  "lang": "ar",
+  "dir": "rtl",
+  "description": "كتالوج وإدارة مبيعات ومخزون المحل على جهازك",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f8f5",
+  "theme_color": "#176b4b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
