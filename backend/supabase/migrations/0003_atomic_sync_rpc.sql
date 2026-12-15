@@ -22,7 +22,7 @@ begin
   if not public.is_shop_member(p_shop_id) then
     raise exception 'SHOP_MEMBERSHIP_REQUIRED' using errcode = '42501';
   end if;
-  if jsonb_typeof(p_changes) <> 'array' then
+  if p_changes is null or jsonb_typeof(p_changes) is distinct from 'array' then
     raise exception 'CHANGES_MUST_BE_ARRAY' using errcode = '22023';
   end if;
   if jsonb_array_length(p_changes) > 500 then
